@@ -240,7 +240,7 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         ALPAKA_FN_INLINE ALPAKA_FN_ACC auto create(
             TAcc const& acc,
             uint32_t const numBytes,
-            uint32_t const hashValue = 0U) -> void*
+            uint64_t const hashValue = 0U) -> void*
         {
             void* pointer{nullptr};
             if(numBytes >= multiPageThreshold())
@@ -407,7 +407,7 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         ALPAKA_FN_INLINE ALPAKA_FN_ACC auto createOverMultiplePages(
             auto const& acc,
             uint32_t const numBytes,
-            uint32_t hashValue) -> void*
+            uint64_t hashValue) -> void*
         {
             auto numPagesNeeded = ceilingDivision(numBytes, +pageSize);
             if(numPagesNeeded > numPages())
@@ -417,7 +417,7 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
 
             // We take a little head start compared to the chunked case in order to not have them interfere with our
             // laborious search for contiguous pages.
-            auto startIndex = startPageIndex(acc, hashValue) + numPagesNeeded;
+            auto const startIndex = static_cast<uint32_t>(startPageIndex(acc, hashValue) + numPagesNeeded);
             return wrappingLoop(
                 acc,
                 startIndex,
@@ -535,9 +535,10 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
          * @param hashValue Hash value to introduce some entropy here.
          * @return Start index for searching a free page.
          */
-        ALPAKA_FN_INLINE ALPAKA_FN_ACC static auto startPageIndex(auto const& /*acc*/, uint32_t const hashValue)
+        ALPAKA_FN_INLINE ALPAKA_FN_ACC static auto startPageIndex(auto const& /*acc*/, uint64_t const hashValue)
+            -> uint32_t
         {
-            return (hashValue >> 8U) % numPages();
+            return static_cast<uint32_t>( ((hashValue >> 9U) & ((1 << 25) - 1)) % numPages());
         }
 
         /**
@@ -565,7 +566,7 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         ALPAKA_FN_INLINE ALPAKA_FN_ACC auto createChunk(
             TAcc const& acc,
             uint32_t const numBytes,
-            uint32_t const hashValue) -> void*
+            uint64_t const hashValue) -> void*
         {
             auto index = startPageIndex(acc, hashValue);
 
@@ -680,7 +681,8 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
             // At this point, we're only testing against our desired `numBytes`. Due to the `wastefactor` the actual
             // `chunkSize` of the page might be larger and, thus, the actual `numChunks` might be smaller than what
             // we're testing for here. But if this fails already, we save one atomic.
-            if(oldFilling < MyPageInterpretation::numChunks(numBytes) && ((oldChunkSize >= numBytes && oldChunkSize <= T_HeapConfig::wastefactor * numBytes) || oldChunkSize == 0) )
+            if(oldFilling < MyPageInterpretation::numChunks(numBytes) 
+                && ((oldChunkSize >= numBytes && oldChunkSize <= T_HeapConfig::wastefactor * numBytes) || oldChunkSize == 0) )
             {
                 auto const secondCheckOldFilling = alpaka::atomicAdd(acc, &pageTable.fillingLevels[index], 1U);
                 if(secondCheckOldFilling < MyPageInterpretation::numChunks(numBytes))

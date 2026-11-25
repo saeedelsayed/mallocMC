@@ -118,9 +118,10 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
          * @param hashValue Number providing some entropy for scattering memory accesses.
          * @return Index of a bit mask to start searching at.
          */
-        ALPAKA_FN_INLINE ALPAKA_FN_ACC auto startBitMaskIndex(uint32_t const hashValue) const
+        template<typename TAcc>
+        ALPAKA_FN_INLINE ALPAKA_FN_ACC auto startBitMaskIndex(TAcc const& acc, uint64_t const hashValue) const
         {
-            return (hashValue >> 16);
+            return ( (hashValue >> 34) & ((1 << 20) - 1) );
         }
 
         /**
@@ -131,10 +132,10 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
          * @return Pointer to a valid piece of memory or nullptr if none was found.
          */
         template<typename TAcc>
-        ALPAKA_FN_INLINE ALPAKA_FN_ACC auto create(TAcc const& acc, uint32_t const hashValue = 0U) -> void*
+        ALPAKA_FN_INLINE ALPAKA_FN_ACC auto create(TAcc const& acc, uint64_t const hashValue = 0U) -> void*
         {
             auto field = bitField();
-            auto const index = field.firstFreeBit(acc, numChunks(), startBitMaskIndex(hashValue));
+            auto const index = field.firstFreeBit(acc, numChunks(), startBitMaskIndex(acc, hashValue), hashValue);
             return (index < field.noFreeBitFound()) ? chunkPointer(index) : nullptr;
         }
 

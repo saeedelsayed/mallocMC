@@ -458,16 +458,17 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         ALPAKA_FN_INLINE ALPAKA_FN_ACC auto firstFreeBit(
             TAcc const& acc,
             uint32_t numValidBits,
-            uint32_t const startIndex = 0U) -> uint32_t
+            uint32_t const startIndex = 0U,
+            uint64_t const hashValue = 0U) -> uint32_t
         {
             return wrappingLoop(
                 acc,
                 startIndex % numMasks(),
                 numMasks(),
                 noFreeBitFound(),
-                [this, numValidBits](TAcc const& localAcc, auto const index)
+                [this, numValidBits, hashValue](TAcc const& localAcc, auto const index)
                 {
-                    auto tmp = this->firstFreeBitAt(localAcc, numValidBits, index);
+                    auto tmp = this->firstFreeBitAt(localAcc, numValidBits, index, hashValue);
                     return tmp;
                 });
         }
@@ -484,9 +485,9 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         /**
          * @return Position inside of a mask to start the search at.
          */
-        ALPAKA_FN_INLINE ALPAKA_FN_ACC static auto startBitIndex()
+        ALPAKA_FN_INLINE ALPAKA_FN_ACC static auto startBitIndex(uint64_t const hashValue = 0U)
         {
-            return laneid();
+            return ((hashValue >> 54) & ((1 << 10) - 1));
         }
 
         /**
@@ -516,13 +517,14 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         ALPAKA_FN_INLINE ALPAKA_FN_ACC auto firstFreeBitAt(
             TAcc const& acc,
             uint32_t const numValidBits,
-            uint32_t const maskIdx) -> uint32_t
+            uint32_t const maskIdx,
+            uint64_t const hashValue = 0U) -> uint32_t
         {
             auto numValidBitsInLastMask = (numValidBits ? ((numValidBits - 1U) % MyBitMaskSize + 1U) : 0U);
             auto indexInMask = getMask(maskIdx).firstFreeBit(
                 acc,
                 isThisLastMask(numValidBits, maskIdx) ? numValidBitsInLastMask : MyBitMaskSize,
-                startBitIndex());
+                startBitIndex(hashValue));
             if(indexInMask < BitMaskImpl<MyBitMaskSize>::noFreeBitFound())
             {
                 uint32_t freeBitIndex = indexInMask + MyBitMaskSize * maskIdx;

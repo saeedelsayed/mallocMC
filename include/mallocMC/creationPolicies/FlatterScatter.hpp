@@ -153,9 +153,10 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         ALPAKA_FN_INLINE ALPAKA_FN_ACC auto startBlockIndex(
             auto const& /*acc*/,
             uint32_t const blockValue,
-            uint32_t const hashValue)
+                uint64_t const hashValue)
+                -> uint32_t
         {
-            return ((hashValue % T_HashConfig::blockStride) + (blockValue * T_HashConfig::blockStride)) % numBlocks();
+                return static_cast<uint32_t>(((hashValue % T_HashConfig::blockStride) + (blockValue * T_HashConfig::blockStride)) % numBlocks());
         }
 
         /**
@@ -310,19 +311,32 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
          */
         // TAcc is to be deduced, so we put it last.
         template<uint32_t T_pageSize, typename TAcc>
-        ALPAKA_FN_INLINE ALPAKA_FN_ACC static auto hash(TAcc const& acc, uint32_t const numBytes) -> uint32_t
+        ALPAKA_FN_INLINE ALPAKA_FN_ACC static auto hash(TAcc const& acc, uint32_t const numBytes) -> uint64_t
         {
-            uint32_t const relative_offset = warpSize<TAcc> * numBytes / T_pageSize;
-            return (
-                numBytes * hashingK + hashingDistMP * smid(acc)
-                + (hashingDistWP + hashingDistWPRel * relative_offset) * warpid(acc));
+            uint64_t hashValue = warpid(acc);
+            
+            uint32_t c = numBytes + smid(acc) + warpid(acc);
+            uint32_t universalHash = (a * c + b) % p;
+            hashValue |= (static_cast<uint64_t>(universalHash) << pageOffset);
+
+            auto const threadIdx = alpaka::getIdx<alpaka::Grid, alpaka::Threads>(acc)[0];
+            uint32_t globalWarpId = threadIdx / warpSize<TAcc>;
+            hashValue |= (static_cast<uint64_t>(globalWarpId) << bitMaskOffset);
+            hashValue |= (static_cast<uint64_t>(laneid()) << maskBitOffset);
+            
+            return hashValue;
         }
 
     private:
-        static constexpr uint32_t hashingK = 38183;
-        static constexpr uint32_t hashingDistMP = 17497;
-        static constexpr uint32_t hashingDistWP = 1;
-        static constexpr uint32_t hashingDistWPRel = 1;
+        
+        static constexpr uint8_t pageOffset = 9;
+        static constexpr uint8_t bitMaskOffset = 34;
+        static constexpr uint8_t maskBitOffset = 54;
+
+
+        static constexpr uint32_t a = 10601;
+        static constexpr uint32_t b = 15000017;
+        static constexpr uint32_t p = 33000001;
     };
 
     /**
