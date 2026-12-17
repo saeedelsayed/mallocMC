@@ -241,7 +241,7 @@ namespace mallocMC::CreationPolicies::FlatterScatterAlloc
         Heap() = default;
     };
 
-    constexpr uint32_t defaultBlockSize = 512U * 1024U * 1024U;
+    constexpr uint32_t defaultBlockSize = 1024U * 1024U * 1024U;
     constexpr uint32_t defaultPageSize = 128U * 1024U;
 
     /**
